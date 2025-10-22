@@ -33,6 +33,7 @@ class ModernTypingHelper:
         self.error_rate = 5  # Percentage
         self.start_delay = 3  # Seconds delay before starting
         self.is_pinned = True  # Always on top by default
+        self.smart_code_mode = False  # Smart mode for code editors
         self.countdown_window = None  # Toast countdown window
         
         # Windows API for keyboard input
@@ -217,6 +218,38 @@ class ModernTypingHelper:
         )
         self.delay_value_label.pack(side=tk.LEFT)
         
+        # Smart Code Mode checkbox
+        mode_frame = tk.Frame(controls_frame, bg=self.bg_color)
+        mode_frame.pack(fill=tk.X, pady=10)
+        
+        self.smart_mode_var = tk.BooleanVar(value=False)
+        self.smart_mode_check = tk.Checkbutton(
+            mode_frame,
+            text="💡 Smart Code Mode (for code editors like VS Code, CodeChef, HackerRank)",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            activebackground=self.bg_color,
+            activeforeground=self.accent_color,
+            selectcolor=self.button_bg,
+            variable=self.smart_mode_var,
+            command=self.toggle_smart_mode,
+            cursor="hand2"
+        )
+        self.smart_mode_check.pack(anchor="w")
+        
+        # Info label for smart mode
+        self.smart_mode_info = tk.Label(
+            mode_frame,
+            text="",
+            font=("Segoe UI", 8, "italic"),
+            bg=self.bg_color,
+            fg="#888888",
+            wraplength=650,
+            justify="left"
+        )
+        self.smart_mode_info.pack(anchor="w", padx=25)
+        
         # Status
         self.status_label = tk.Label(
             self.root,
@@ -303,6 +336,16 @@ class ModernTypingHelper:
         self.delay_value_label.config(text=str(self.start_delay))
         # Update the start button text to show current delay
         self.start_btn.config(text=f"▶ Start ({self.start_delay}s delay)")
+    
+    def toggle_smart_mode(self):
+        self.smart_code_mode = self.smart_mode_var.get()
+        if self.smart_code_mode:
+            self.smart_mode_info.config(
+                text="✓ Enabled: All leading spaces/tabs after newlines will be skipped (editor auto-indents).",
+                fg="#28a745"
+            )
+        else:
+            self.smart_mode_info.config(text="", fg="#888888")
     
     def toggle_pin(self):
         self.is_pinned = not self.is_pinned
@@ -544,6 +587,19 @@ class ModernTypingHelper:
                 break
             
             char = self.text_to_type[i]
+            
+            # Smart Code Mode: Skip ALL leading whitespace (tabs AND spaces) after newlines
+            if self.smart_code_mode and char in ['\t', ' '] and i > 0:
+                # Look backwards to find if we're in leading whitespace after a newline
+                check_idx = i - 1
+                # Skip any whitespace before current position
+                while check_idx >= 0 and self.text_to_type[check_idx] in ['\t', ' ']:
+                    check_idx -= 1
+                
+                # If we hit a newline (or start of text), we're in leading whitespace - skip it
+                if check_idx < 0 or self.text_to_type[check_idx] == '\n':
+                    i += 1
+                    continue
             
             # Simulate random typos (only for alphanumeric characters)
             if random.randint(1, 100) <= self.error_rate and char.isalnum():
