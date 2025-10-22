@@ -8,7 +8,7 @@ env/
 env_auto/
 build/
 develop-eggs/
-dist/
+
 downloads/
 eggs/
 .eggs/
