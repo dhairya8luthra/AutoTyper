@@ -1,0 +1,426 @@
+import tkinter as tk
+from tkinter import ttk, scrolledtext
+import threading
+import time
+import random
+import pyautogui
+import ctypes
+from ctypes import wintypes
+
+class ModernTypingHelper:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Auto Typer")
+        self.root.geometry("800x900")
+        self.root.resizable(True, True)
+        
+        # Modern color scheme
+        self.bg_color = "#1e1e1e"
+        self.fg_color = "#ffffff"
+        self.accent_color = "#007acc"
+        self.button_bg = "#2d2d2d"
+        self.button_hover = "#3d3d3d"
+        
+        self.root.configure(bg=self.bg_color)
+        
+        # State variables
+        self.is_typing = False
+        self.is_paused = False
+        self.typing_thread = None
+        self.text_to_type = ""
+        self.typing_speed = 50  # WPM
+        self.error_rate = 5  # Percentage
+        self.is_pinned = True  # Always on top by default
+        
+        # Windows API for keyboard input
+        self.SendInput = ctypes.windll.user32.SendInput
+        self.PUL = ctypes.POINTER(ctypes.c_ulong)
+        
+        self.setup_ui()
+        
+        # Set window to always on top by default
+        self.root.attributes('-topmost', True)
+        
+        # PyAutoGUI settings
+        pyautogui.PAUSE = 0
+        pyautogui.FAILSAFE = True
+    
+    def setup_ui(self):
+        # Header frame with title and pin button
+        header_frame = tk.Frame(self.root, bg=self.bg_color)
+        header_frame.pack(pady=(15, 10), padx=20, fill=tk.X)
+        
+        # Title
+        title_label = tk.Label(
+            header_frame,
+            text="⌨️ Auto Typer",
+            font=("Segoe UI", 18, "bold"),
+            bg=self.bg_color,
+            fg=self.fg_color
+        )
+        title_label.pack(side=tk.LEFT)
+        
+        # Pin button
+        self.pin_btn = tk.Button(
+            header_frame,
+            text="📌",
+            font=("Segoe UI", 14),
+            bg=self.accent_color,
+            fg="white",
+            activebackground="#005a9e",
+            activeforeground="white",
+            relief=tk.FLAT,
+            cursor="hand2",
+            width=3,
+            command=self.toggle_pin
+        )
+        self.pin_btn.pack(side=tk.RIGHT)
+        
+        # Text input area
+        text_frame = tk.Frame(self.root, bg=self.bg_color)
+        text_frame.pack(padx=20, pady=10, fill=tk.BOTH, expand=True)
+        
+        text_label = tk.Label(
+            text_frame,
+            text="Text to Type:",
+            font=("Segoe UI", 10),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            anchor="w"
+        )
+        text_label.pack(fill=tk.X, pady=(0, 5))
+        
+        self.text_input = scrolledtext.ScrolledText(
+            text_frame,
+            font=("Consolas", 10),
+            bg="#2d2d2d",
+            fg="#ffffff",
+            insertbackground="#ffffff",
+            relief=tk.FLAT,
+            wrap=tk.WORD,
+            height=12
+        )
+        self.text_input.pack(fill=tk.BOTH, expand=True)
+        
+        # Controls frame
+        controls_frame = tk.Frame(self.root, bg=self.bg_color)
+        controls_frame.pack(padx=20, pady=10, fill=tk.X)
+        
+        # Speed control
+        speed_frame = tk.Frame(controls_frame, bg=self.bg_color)
+        speed_frame.pack(fill=tk.X, pady=5)
+        
+        speed_label = tk.Label(
+            speed_frame,
+            text="Speed (WPM):",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            width=15,
+            anchor="w"
+        )
+        speed_label.pack(side=tk.LEFT)
+        
+        self.speed_var = tk.IntVar(value=50)
+        self.speed_scale = ttk.Scale(
+            speed_frame,
+            from_=10,
+            to=150,
+            variable=self.speed_var,
+            orient=tk.HORIZONTAL,
+            command=self.update_speed
+        )
+        self.speed_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+        
+        self.speed_value_label = tk.Label(
+            speed_frame,
+            text="50",
+            font=("Segoe UI", 9, "bold"),
+            bg=self.bg_color,
+            fg=self.accent_color,
+            width=5
+        )
+        self.speed_value_label.pack(side=tk.LEFT)
+        
+        # Error rate control
+        error_frame = tk.Frame(controls_frame, bg=self.bg_color)
+        error_frame.pack(fill=tk.X, pady=5)
+        
+        error_label = tk.Label(
+            error_frame,
+            text="Error Rate (%):",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            width=15,
+            anchor="w"
+        )
+        error_label.pack(side=tk.LEFT)
+        
+        self.error_var = tk.IntVar(value=5)
+        self.error_scale = ttk.Scale(
+            error_frame,
+            from_=0,
+            to=20,
+            variable=self.error_var,
+            orient=tk.HORIZONTAL,
+            command=self.update_error_rate
+        )
+        self.error_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+        
+        self.error_value_label = tk.Label(
+            error_frame,
+            text="5",
+            font=("Segoe UI", 9, "bold"),
+            bg=self.bg_color,
+            fg=self.accent_color,
+            width=5
+        )
+        self.error_value_label.pack(side=tk.LEFT)
+        
+        # Status
+        self.status_label = tk.Label(
+            self.root,
+            text="Ready",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg="#888888",
+            height=2
+        )
+        self.status_label.pack(pady=5)
+        
+        # Buttons frame
+        buttons_frame = tk.Frame(self.root, bg=self.bg_color)
+        buttons_frame.pack(padx=20, pady=(0, 20))
+        
+        # Start button
+        self.start_btn = tk.Button(
+            buttons_frame,
+            text="▶ Start (3s delay)",
+            font=("Segoe UI", 10, "bold"),
+            bg="#28a745",
+            fg="white",
+            activebackground="#218838",
+            activeforeground="white",
+            relief=tk.FLAT,
+            cursor="hand2",
+            width=15,
+            height=2,
+            command=self.start_typing
+        )
+        self.start_btn.grid(row=0, column=0, padx=5)
+        
+        # Pause button
+        self.pause_btn = tk.Button(
+            buttons_frame,
+            text="⏸ Pause",
+            font=("Segoe UI", 10, "bold"),
+            bg="#ffc107",
+            fg="black",
+            activebackground="#e0a800",
+            activeforeground="black",
+            relief=tk.FLAT,
+            cursor="hand2",
+            width=15,
+            height=2,
+            command=self.pause_typing,
+            state=tk.DISABLED
+        )
+        self.pause_btn.grid(row=0, column=1, padx=5)
+        
+        # Stop button
+        self.stop_btn = tk.Button(
+            buttons_frame,
+            text="⏹ Stop",
+            font=("Segoe UI", 10, "bold"),
+            bg="#dc3545",
+            fg="white",
+            activebackground="#c82333",
+            activeforeground="white",
+            relief=tk.FLAT,
+            cursor="hand2",
+            width=15,
+            height=2,
+            command=self.stop_typing,
+            state=tk.DISABLED
+        )
+        self.stop_btn.grid(row=1, column=0, columnspan=2, pady=(5, 0))
+        
+        # Style for ttk
+        style = ttk.Style()
+        style.theme_use('clam')
+        style.configure("TScale", background=self.bg_color, troughcolor=self.button_bg)
+    
+    def update_speed(self, value):
+        self.typing_speed = int(float(value))
+        self.speed_value_label.config(text=str(self.typing_speed))
+    
+    def update_error_rate(self, value):
+        self.error_rate = int(float(value))
+        self.error_value_label.config(text=str(self.error_rate))
+    
+    def toggle_pin(self):
+        self.is_pinned = not self.is_pinned
+        self.root.attributes('-topmost', self.is_pinned)
+        if self.is_pinned:
+            self.pin_btn.config(bg=self.accent_color, activebackground="#005a9e")
+        else:
+            self.pin_btn.config(bg=self.button_bg, activebackground=self.button_hover)
+    
+    def start_typing(self):
+        self.text_to_type = self.text_input.get("1.0", tk.END).rstrip()
+        
+        if not self.text_to_type:
+            self.status_label.config(text="⚠ Please enter text to type", fg="#dc3545")
+            return
+        
+        self.is_typing = True
+        self.is_paused = False
+        
+        # Update UI
+        self.start_btn.config(state=tk.DISABLED)
+        self.pause_btn.config(state=tk.NORMAL, text="⏸ Pause")
+        self.stop_btn.config(state=tk.NORMAL)
+        self.text_input.config(state=tk.DISABLED)
+        self.status_label.config(text="⏳ Starting in 3 seconds... Click where you want to type!", fg="#ffc107")
+        
+        # Start typing thread with delay
+        self.typing_thread = threading.Thread(target=self.type_text, daemon=True)
+        self.typing_thread.start()
+    
+    def pause_typing(self):
+        if self.is_paused:
+            self.is_paused = False
+            self.pause_btn.config(text="⏸ Pause", bg="#ffc107", activebackground="#e0a800")
+            self.status_label.config(text="⌨ Typing resumed...", fg="#28a745")
+        else:
+            self.is_paused = True
+            self.pause_btn.config(text="▶ Resume", bg="#28a745", activebackground="#218838")
+            self.status_label.config(text="⏸ Paused", fg="#ffc107")
+    
+    def stop_typing(self):
+        self.is_typing = False
+        self.is_paused = False
+        self.reset_ui()
+    
+    def reset_ui(self):
+        self.start_btn.config(state=tk.NORMAL)
+        self.pause_btn.config(state=tk.DISABLED, text="⏸ Pause", bg="#ffc107", activebackground="#e0a800")
+        self.stop_btn.config(state=tk.DISABLED)
+        self.text_input.config(state=tk.NORMAL)
+        self.status_label.config(text="Ready", fg="#888888")
+    
+    def press_key(self, key_code):
+        """Send a key press using Windows SendInput API"""
+        # Virtual key press
+        pyautogui.keyDown(pyautogui.KEYBOARD_KEYS[key_code] if key_code in pyautogui.KEYBOARD_KEYS else key_code)
+        pyautogui.keyUp(pyautogui.KEYBOARD_KEYS[key_code] if key_code in pyautogui.KEYBOARD_KEYS else key_code)
+    
+    def type_unicode_char(self, char):
+        """Type a Unicode character using SendInput with proper structure"""
+        INPUT_KEYBOARD = 1
+        KEYEVENTF_UNICODE = 0x0004
+        KEYEVENTF_KEYUP = 0x0002
+        
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [
+                ("wVk", ctypes.c_ushort),
+                ("wScan", ctypes.c_ushort),
+                ("dwFlags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))
+            ]
+        
+        class INPUT(ctypes.Structure):
+            _fields_ = [
+                ("type", ctypes.c_ulong),
+                ("ki", KEYBDINPUT),
+                ("padding", ctypes.c_ubyte * 8)
+            ]
+        
+        # Key down
+        inp_down = INPUT()
+        inp_down.type = INPUT_KEYBOARD
+        inp_down.ki.wVk = 0
+        inp_down.ki.wScan = ord(char)
+        inp_down.ki.dwFlags = KEYEVENTF_UNICODE
+        inp_down.ki.time = 0
+        inp_down.ki.dwExtraInfo = None
+        
+        # Key up
+        inp_up = INPUT()
+        inp_up.type = INPUT_KEYBOARD
+        inp_up.ki.wVk = 0
+        inp_up.ki.wScan = ord(char)
+        inp_up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+        inp_up.ki.time = 0
+        inp_up.ki.dwExtraInfo = None
+        
+        # Send both events
+        ctypes.windll.user32.SendInput(1, ctypes.byref(inp_down), ctypes.sizeof(INPUT))
+        ctypes.windll.user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
+    
+    def type_text(self):
+        # Initial delay
+        time.sleep(3)
+        
+        if not self.is_typing:
+            self.root.after(0, self.reset_ui)
+            return
+        
+        self.root.after(0, lambda: self.status_label.config(text="⌨ Typing...", fg="#28a745"))
+        
+        # Calculate delay between keystrokes based on WPM
+        # WPM = (characters / 5) / minutes, so characters per minute = WPM * 5
+        chars_per_minute = self.typing_speed * 5
+        delay = 60.0 / chars_per_minute
+        
+        # Type character by character using a more reliable method
+        i = 0
+        while i < len(self.text_to_type) and self.is_typing:
+            # Handle pause
+            while self.is_paused and self.is_typing:
+                time.sleep(0.1)
+            
+            if not self.is_typing:
+                break
+            
+            char = self.text_to_type[i]
+            
+            # Simulate random typos (only for alphanumeric characters)
+            if random.randint(1, 100) <= self.error_rate and char.isalnum():
+                # Type wrong character
+                wrong_chars = 'abcdefghijklmnopqrstuvwxyz'
+                wrong_char = random.choice(wrong_chars)
+                self.type_unicode_char(wrong_char)
+                time.sleep(delay * random.uniform(0.3, 0.5))
+                
+                # Backspace
+                self.press_key(0x08)  # VK_BACK
+                time.sleep(delay * random.uniform(0.5, 0.8))
+            
+            # Type the correct character using Windows API
+            if char == '\n':
+                pyautogui.press('enter')
+            elif char == '\t':
+                pyautogui.press('tab')
+            else:
+                # Use Unicode input for all other characters
+                self.type_unicode_char(char)
+            
+            # Random variation in typing speed
+            actual_delay = delay * random.uniform(0.7, 1.3)
+            time.sleep(actual_delay)
+            
+            i += 1
+        
+        # Finish
+        if self.is_typing:
+            self.is_typing = False
+            self.root.after(0, lambda: self.status_label.config(text="✓ Typing completed!", fg="#28a745"))
+            self.root.after(0, self.reset_ui)
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ModernTypingHelper(root)
+    root.mainloop()
