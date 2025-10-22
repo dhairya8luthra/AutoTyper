@@ -14,7 +14,7 @@ A modern typing automation tool for Windows with realistic typing simulation.
 ## How to Use
 
 1. **Enter Text**: Paste or type the text you want to auto-type in the text area
-2. **Adjust Settings**: 
+2. **Adjust Settings**:
    - Set typing speed (WPM - Words Per Minute)
    - Set error rate (percentage of intentional typos)
 3. **Click Start**: You have 3 seconds to click where you want the text typed
@@ -27,15 +27,18 @@ A modern typing automation tool for Windows with realistic typing simulation.
 ## Building from Source
 
 ### Requirements
+
 - Python 3.7+
 - Required packages: tkinter, pyautogui, threading, time, random, ctypes
 
 ### Install Dependencies
+
 ```bash
 pip install pyautogui
 ```
 
 ### Run from Source
+
 ```bash
 python app.py
 ```
@@ -43,11 +46,13 @@ python app.py
 ### Build Executable
 
 **Option 1: Build without console (recommended for distribution)**
+
 ```bash
 build.bat
 ```
 
 **Option 2: Build with console (for debugging)**
+
 ```bash
 build_with_console.bat
 ```

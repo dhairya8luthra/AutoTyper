@@ -11,6 +11,7 @@ This is a standalone executable that can be shared with anyone on Windows. No Py
 ## 📋 How to Share
 
 ### Method 1: Direct Share (Simple)
+
 1. Navigate to: `d:\CodingPlayground\Python\AutoTyper\dist\`
 2. Copy `AutoTyper.exe`
 3. Share it via:
@@ -20,6 +21,7 @@ This is a standalone executable that can be shared with anyone on Windows. No Py
    - File sharing services
 
 ### Method 2: Create a ZIP Package (Professional)
+
 1. Create a folder named `AutoTyper`
 2. Copy these files into it:
    - `dist\AutoTyper.exe` (the executable)
@@ -28,7 +30,9 @@ This is a standalone executable that can be shared with anyone on Windows. No Py
 4. Share the ZIP file
 
 ### Method 3: Installer (Advanced)
+
 Use Inno Setup or NSIS to create a professional installer:
+
 - Download Inno Setup: https://jrsoftware.org/isinfo.php
 - Create an installer script
 - Compile to create setup.exe
@@ -36,20 +40,26 @@ Use Inno Setup or NSIS to create a professional installer:
 ## ⚠️ Important Notes
 
 ### Windows Security
+
 When users run the executable for the first time, Windows Defender might show a warning because:
+
 - The exe is not digitally signed
 - It's a new/unknown file
 
 **Users should:**
+
 1. Click "More info" in Windows Defender dialog
 2. Click "Run anyway"
 
 This is normal for unsigned executables. To avoid this, you would need to:
-- Purchase a code signing certificate ($200-400/year)
+
+- Purchase a code signing certificate (\$200-400/year)
 - Sign the executable with the certificate
 
 ### File Size
+
 The executable is approximately 15-20 MB because it includes:
+
 - Python runtime
 - All required libraries (tkinter, pyautogui, etc.)
 - Your application code
@@ -57,6 +67,7 @@ The executable is approximately 15-20 MB because it includes:
 ## 🚀 Testing
 
 Before sharing, test the executable:
+
 1. Navigate to: `d:\CodingPlayground\Python\AutoTyper\dist\`
 2. Double-click `AutoTyper.exe`
 3. Verify all features work:
@@ -70,11 +81,13 @@ Before sharing, test the executable:
 Share these instructions with users:
 
 ### Installation
+
 1. Download `AutoTyper.exe`
 2. Place it anywhere on your computer
 3. Double-click to run (no installation needed)
 
 ### Usage
+
 1. Enter or paste text in the text area
 2. Adjust typing speed (10-150 WPM)
 3. Set error rate (0-20%)
@@ -83,6 +96,7 @@ Share these instructions with users:
 6. Use Pause/Resume or Stop to control typing
 
 ### Features
+
 - 📌 Pin button keeps window always on top
 - ⚡ Realistic typing simulation with random speed variation
 - 🎯 Optional typo simulation for natural appearance
@@ -91,16 +105,19 @@ Share these instructions with users:
 ## 🔧 Rebuilding
 
 If you make changes to `app.py`, rebuild with:
+
 ```
 build.bat
 ```
 
 Or with console for debugging:
+
 ```
 build_with_console.bat
 ```
 
 ## 📂 Project Structure
+
 ```
 AutoTyper/
 ├── app.py                  # Source code
@@ -135,6 +152,7 @@ AutoTyper/
 ## 🐛 Troubleshooting
 
 If users report issues:
+
 1. Ask them to run the console version (build with `build_with_console.bat`)
 2. Check the console output for errors
 3. Ensure they're using Windows 10/11
