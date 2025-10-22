@@ -11,7 +11,7 @@ class ModernTypingHelper:
     def __init__(self, root):
         self.root = root
         self.root.title("Auto Typer")
-        self.root.geometry("800x900")
+        self.root.geometry("700x900")
         self.root.resizable(True, True)
         
         # Modern color scheme
@@ -26,11 +26,14 @@ class ModernTypingHelper:
         # State variables
         self.is_typing = False
         self.is_paused = False
+        self.resume_countdown = False  # Flag for resume countdown
         self.typing_thread = None
         self.text_to_type = ""
         self.typing_speed = 50  # WPM
         self.error_rate = 5  # Percentage
+        self.start_delay = 3  # Seconds delay before starting
         self.is_pinned = True  # Always on top by default
+        self.countdown_window = None  # Toast countdown window
         
         # Windows API for keyboard input
         self.SendInput = ctypes.windll.user32.SendInput
@@ -178,6 +181,42 @@ class ModernTypingHelper:
         )
         self.error_value_label.pack(side=tk.LEFT)
         
+        # Start delay control
+        delay_frame = tk.Frame(controls_frame, bg=self.bg_color)
+        delay_frame.pack(fill=tk.X, pady=5)
+        
+        delay_label = tk.Label(
+            delay_frame,
+            text="Start Delay (s):",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            width=15,
+            anchor="w"
+        )
+        delay_label.pack(side=tk.LEFT)
+        
+        self.delay_var = tk.IntVar(value=3)
+        self.delay_scale = ttk.Scale(
+            delay_frame,
+            from_=1,
+            to=10,
+            variable=self.delay_var,
+            orient=tk.HORIZONTAL,
+            command=self.update_delay
+        )
+        self.delay_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+        
+        self.delay_value_label = tk.Label(
+            delay_frame,
+            text="3",
+            font=("Segoe UI", 9, "bold"),
+            bg=self.bg_color,
+            fg=self.accent_color,
+            width=5
+        )
+        self.delay_value_label.pack(side=tk.LEFT)
+        
         # Status
         self.status_label = tk.Label(
             self.root,
@@ -259,6 +298,12 @@ class ModernTypingHelper:
         self.error_rate = int(float(value))
         self.error_value_label.config(text=str(self.error_rate))
     
+    def update_delay(self, value):
+        self.start_delay = int(float(value))
+        self.delay_value_label.config(text=str(self.start_delay))
+        # Update the start button text to show current delay
+        self.start_btn.config(text=f"▶ Start ({self.start_delay}s delay)")
+    
     def toggle_pin(self):
         self.is_pinned = not self.is_pinned
         self.root.attributes('-topmost', self.is_pinned)
@@ -266,6 +311,50 @@ class ModernTypingHelper:
             self.pin_btn.config(bg=self.accent_color, activebackground="#005a9e")
         else:
             self.pin_btn.config(bg=self.button_bg, activebackground=self.button_hover)
+    
+    def show_countdown_toast(self, seconds):
+        """Show a countdown toast notification"""
+        if self.countdown_window:
+            self.countdown_window.destroy()
+        
+        # Create toast window
+        self.countdown_window = tk.Toplevel(self.root)
+        self.countdown_window.overrideredirect(True)  # Remove window decorations
+        self.countdown_window.attributes('-topmost', True)  # Always on top
+        
+        # Position at top-right of screen
+        screen_width = self.countdown_window.winfo_screenwidth()
+        window_width = 200
+        window_height = 100
+        x = screen_width - window_width - 20
+        y = 20
+        self.countdown_window.geometry(f"{window_width}x{window_height}+{x}+{y}")
+        
+        # Style the toast
+        self.countdown_window.configure(bg="#2d2d2d")
+        
+        # Countdown label
+        countdown_label = tk.Label(
+            self.countdown_window,
+            text=f"{seconds}",
+            font=("Segoe UI", 48, "bold"),
+            bg="#2d2d2d",
+            fg="#ffc107"
+        )
+        countdown_label.pack(expand=True)
+        
+        # Message label
+        msg_label = tk.Label(
+            self.countdown_window,
+            text="Starting...",
+            font=("Segoe UI", 10),
+            bg="#2d2d2d",
+            fg="#ffffff"
+        )
+        msg_label.pack()
+        
+        # Add shadow effect with border
+        self.countdown_window.configure(highlightbackground="#000000", highlightthickness=2)
     
     def start_typing(self):
         self.text_to_type = self.text_input.get("1.0", tk.END).rstrip()
@@ -282,7 +371,7 @@ class ModernTypingHelper:
         self.pause_btn.config(state=tk.NORMAL, text="⏸ Pause")
         self.stop_btn.config(state=tk.NORMAL)
         self.text_input.config(state=tk.DISABLED)
-        self.status_label.config(text="⏳ Starting in 3 seconds... Click where you want to type!", fg="#ffc107")
+        self.status_label.config(text=f"⏳ Starting in {self.start_delay} seconds... Click where you want to type!", fg="#ffc107")
         
         # Start typing thread with delay
         self.typing_thread = threading.Thread(target=self.type_text, daemon=True)
@@ -290,9 +379,11 @@ class ModernTypingHelper:
     
     def pause_typing(self):
         if self.is_paused:
+            # Resuming - trigger countdown
+            self.resume_countdown = True
             self.is_paused = False
             self.pause_btn.config(text="⏸ Pause", bg="#ffc107", activebackground="#e0a800")
-            self.status_label.config(text="⌨ Typing resumed...", fg="#28a745")
+            self.status_label.config(text=f"⏳ Resuming in {self.start_delay} seconds...", fg="#ffc107")
         else:
             self.is_paused = True
             self.pause_btn.config(text="▶ Resume", bg="#28a745", activebackground="#218838")
@@ -310,11 +401,10 @@ class ModernTypingHelper:
         self.text_input.config(state=tk.NORMAL)
         self.status_label.config(text="Ready", fg="#888888")
     
-    def press_key(self, key_code):
-        """Send a key press using Windows SendInput API"""
-        # Virtual key press
-        pyautogui.keyDown(pyautogui.KEYBOARD_KEYS[key_code] if key_code in pyautogui.KEYBOARD_KEYS else key_code)
-        pyautogui.keyUp(pyautogui.KEYBOARD_KEYS[key_code] if key_code in pyautogui.KEYBOARD_KEYS else key_code)
+    def press_key(self, key_name):
+        """Send a key press using pyautogui"""
+        # Use pyautogui to press special keys
+        pyautogui.press(key_name)
     
     def type_unicode_char(self, char):
         """Type a Unicode character using SendInput with proper structure"""
@@ -361,8 +451,42 @@ class ModernTypingHelper:
         ctypes.windll.user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
     
     def type_text(self):
-        # Initial delay
-        time.sleep(3)
+        # Countdown with toast notifications
+        for remaining in range(self.start_delay, 0, -1):
+            if not self.is_typing:
+                if self.countdown_window:
+                    try:
+                        self.countdown_window.destroy()
+                    except:
+                        pass
+                    self.countdown_window = None
+                self.root.after(0, self.reset_ui)
+                return
+            
+            # Show/update countdown toast
+            def update_toast(seconds):
+                try:
+                    if seconds == self.start_delay:
+                        self.show_countdown_toast(seconds)
+                    elif self.countdown_window and self.countdown_window.winfo_exists():
+                        label = self.countdown_window.winfo_children()[0]
+                        label.config(text=f"{seconds}")
+                except:
+                    pass
+            
+            self.root.after(0, lambda s=remaining: update_toast(s))
+            time.sleep(1)
+        
+        # Close the countdown toast
+        def close_toast():
+            try:
+                if self.countdown_window:
+                    self.countdown_window.destroy()
+                    self.countdown_window = None
+            except:
+                pass
+        
+        self.root.after(0, close_toast)
         
         if not self.is_typing:
             self.root.after(0, self.reset_ui)
@@ -382,6 +506,40 @@ class ModernTypingHelper:
             while self.is_paused and self.is_typing:
                 time.sleep(0.1)
             
+            # Handle resume countdown
+            if self.resume_countdown:
+                self.resume_countdown = False
+                # Show countdown when resuming
+                for remaining in range(self.start_delay, 0, -1):
+                    if not self.is_typing or self.is_paused:
+                        break
+                    
+                    # Show/update countdown toast
+                    def update_toast(seconds):
+                        try:
+                            if seconds == self.start_delay:
+                                self.show_countdown_toast(seconds)
+                            elif self.countdown_window and self.countdown_window.winfo_exists():
+                                label = self.countdown_window.winfo_children()[0]
+                                label.config(text=f"{seconds}")
+                        except:
+                            pass
+                    
+                    self.root.after(0, lambda s=remaining: update_toast(s))
+                    time.sleep(1)
+                
+                # Close the countdown toast
+                def close_toast():
+                    try:
+                        if self.countdown_window:
+                            self.countdown_window.destroy()
+                            self.countdown_window = None
+                    except:
+                        pass
+                
+                self.root.after(0, close_toast)
+                self.root.after(0, lambda: self.status_label.config(text="⌨ Typing...", fg="#28a745"))
+            
             if not self.is_typing:
                 break
             
@@ -396,7 +554,7 @@ class ModernTypingHelper:
                 time.sleep(delay * random.uniform(0.3, 0.5))
                 
                 # Backspace
-                self.press_key(0x08)  # VK_BACK
+                self.press_key('backspace')
                 time.sleep(delay * random.uniform(0.5, 0.8))
             
             # Type the correct character using Windows API
