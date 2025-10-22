@@ -4,6 +4,7 @@ import threading
 import time
 import random
 import pyautogui
+import pyperclip
 import ctypes
 from ctypes import wintypes
 
@@ -28,13 +29,17 @@ class ModernTypingHelper:
         self.is_paused = False
         self.resume_countdown = False  # Flag for resume countdown
         self.typing_thread = None
+        self.clipboard_thread = None
         self.text_to_type = ""
         self.typing_speed = 50  # WPM
         self.error_rate = 5  # Percentage
         self.start_delay = 3  # Seconds delay before starting
         self.is_pinned = True  # Always on top by default
         self.smart_code_mode = False  # Smart mode for code editors
+        self.secret_mode = False  # Secret clipboard monitoring mode
         self.countdown_window = None  # Toast countdown window
+        self.current_position = 0  # Track typing progress
+        self.start_time = None  # Track when typing started
         
         # Windows API for keyboard input
         self.SendInput = ctypes.windll.user32.SendInput
@@ -44,6 +49,12 @@ class ModernTypingHelper:
         
         # Set window to always on top by default
         self.root.attributes('-topmost', True)
+        
+        # Keyboard shortcuts (using uncommon combinations to avoid conflicts)
+        self.root.bind('<Control-Shift-S>', lambda e: self.start_typing())
+        self.root.bind('<Control-Shift-P>', lambda e: self.pause_typing() if self.pause_btn['state'] == tk.NORMAL else None)
+        self.root.bind('<Control-Shift-Q>', lambda e: self.stop_typing() if self.stop_btn['state'] == tk.NORMAL else None)
+        self.root.bind('<Control-Shift-M>', lambda e: self.toggle_secret_mode())
         
         # PyAutoGUI settings
         pyautogui.PAUSE = 0
@@ -250,10 +261,67 @@ class ModernTypingHelper:
         )
         self.smart_mode_info.pack(anchor="w", padx=25)
         
+        # Secret Mode checkbox
+        secret_frame = tk.Frame(controls_frame, bg=self.bg_color)
+        secret_frame.pack(fill=tk.X, pady=5)
+        
+        self.secret_mode_var = tk.BooleanVar(value=False)
+        self.secret_mode_check = tk.Checkbutton(
+            secret_frame,
+            text="🕵️ Secret Mode (Auto-capture clipboard) - Ctrl+Shift+M",
+            font=("Segoe UI", 9),
+            bg=self.bg_color,
+            fg=self.fg_color,
+            activebackground=self.bg_color,
+            activeforeground=self.accent_color,
+            selectcolor=self.button_bg,
+            variable=self.secret_mode_var,
+            command=self.toggle_secret_mode,
+            cursor="hand2"
+        )
+        self.secret_mode_check.pack(anchor="w")
+        
+        # Info label for secret mode
+        self.secret_mode_info = tk.Label(
+            secret_frame,
+            text="",
+            font=("Segoe UI", 8, "italic"),
+            bg=self.bg_color,
+            fg="#888888",
+            wraplength=650,
+            justify="left"
+        )
+        self.secret_mode_info.pack(anchor="w", padx=25)
+        
+        # Progress frame
+        progress_frame = tk.Frame(self.root, bg=self.bg_color)
+        progress_frame.pack(padx=20, pady=10, fill=tk.X)
+        
+        # Progress bar
+        self.progress_var = tk.DoubleVar(value=0)
+        self.progress_bar = ttk.Progressbar(
+            progress_frame,
+            variable=self.progress_var,
+            maximum=100,
+            mode='determinate',
+            length=660
+        )
+        self.progress_bar.pack(fill=tk.X, pady=(0, 5))
+        
+        # Progress info label
+        self.progress_info = tk.Label(
+            progress_frame,
+            text="",
+            font=("Segoe UI", 8),
+            bg=self.bg_color,
+            fg="#888888"
+        )
+        self.progress_info.pack()
+        
         # Status
         self.status_label = tk.Label(
             self.root,
-            text="Ready",
+            text="Ready | Shortcuts: Ctrl+Shift+S (Start) | Ctrl+Shift+P (Pause) | Ctrl+Shift+Q (Stop) | Ctrl+Shift+M (Secret)",
             font=("Segoe UI", 9),
             bg=self.bg_color,
             fg="#888888",
@@ -346,6 +414,72 @@ class ModernTypingHelper:
             )
         else:
             self.smart_mode_info.config(text="", fg="#888888")
+    
+    def toggle_secret_mode(self):
+        self.secret_mode = self.secret_mode_var.get()
+        if self.secret_mode:
+            self.secret_mode_info.config(
+                text="✓ Enabled: Anything you copy will automatically appear in the text box.",
+                fg="#28a745"
+            )
+            # Start clipboard monitoring
+            self.start_clipboard_monitor()
+        else:
+            self.secret_mode_info.config(text="", fg="#888888")
+            # Stop clipboard monitoring
+            self.stop_clipboard_monitor()
+    
+    def start_clipboard_monitor(self):
+        """Start monitoring clipboard in a separate thread"""
+        if self.clipboard_thread is None or not self.clipboard_thread.is_alive():
+            self.clipboard_thread = threading.Thread(target=self.monitor_clipboard, daemon=True)
+            self.clipboard_thread.start()
+    
+    def stop_clipboard_monitor(self):
+        """Stop clipboard monitoring"""
+        self.secret_mode = False
+    
+    def monitor_clipboard(self):
+        """Monitor clipboard and update text input"""
+        import pyperclip
+        last_clipboard = ""
+        
+        while self.secret_mode:
+            try:
+                current_clipboard = pyperclip.paste()
+                if current_clipboard != last_clipboard and current_clipboard.strip():
+                    last_clipboard = current_clipboard
+                    # Update text input on main thread
+                    self.root.after(0, lambda text=current_clipboard: self.text_input.delete("1.0", tk.END))
+                    self.root.after(0, lambda text=current_clipboard: self.text_input.insert("1.0", text))
+                time.sleep(0.5)  # Check every 500ms
+            except:
+                pass
+    
+    def update_progress(self, position, total, elapsed_time):
+        """Update progress bar and info"""
+        if total > 0:
+            percentage = (position / total) * 100
+            self.progress_var.set(percentage)
+            
+            # Calculate estimated time remaining
+            if position > 0 and elapsed_time > 0:
+                chars_per_sec = position / elapsed_time
+                remaining_chars = total - position
+                time_remaining = remaining_chars / chars_per_sec if chars_per_sec > 0 else 0
+                
+                mins, secs = divmod(int(time_remaining), 60)
+                time_str = f"{mins}m {secs}s" if mins > 0 else f"{secs}s"
+                
+                self.progress_info.config(
+                    text=f"Progress: {position}/{total} characters ({percentage:.1f}%) | Time remaining: ~{time_str}",
+                    fg=self.accent_color
+                )
+            else:
+                self.progress_info.config(
+                    text=f"Progress: {position}/{total} characters ({percentage:.1f}%)",
+                    fg=self.accent_color
+                )
     
     def toggle_pin(self):
         self.is_pinned = not self.is_pinned
@@ -442,7 +576,12 @@ class ModernTypingHelper:
         self.pause_btn.config(state=tk.DISABLED, text="⏸ Pause", bg="#ffc107", activebackground="#e0a800")
         self.stop_btn.config(state=tk.DISABLED)
         self.text_input.config(state=tk.NORMAL)
-        self.status_label.config(text="Ready", fg="#888888")
+        self.status_label.config(text="Ready | Shortcuts: Ctrl+Shift+S (Start) | Ctrl+Shift+P (Pause) | Ctrl+Shift+Q (Stop) | Ctrl+Shift+M (Secret)", fg="#888888")
+        # Reset progress
+        self.progress_var.set(0)
+        self.progress_info.config(text="")
+        self.current_position = 0
+        self.start_time = None
     
     def press_key(self, key_name):
         """Send a key press using pyautogui"""
@@ -537,6 +676,11 @@ class ModernTypingHelper:
         
         self.root.after(0, lambda: self.status_label.config(text="⌨ Typing...", fg="#28a745"))
         
+        # Initialize progress tracking
+        self.current_position = 0
+        self.start_time = time.time()
+        total_chars = len(self.text_to_type)
+        
         # Calculate delay between keystrokes based on WPM
         # WPM = (characters / 5) / minutes, so characters per minute = WPM * 5
         chars_per_minute = self.typing_speed * 5
@@ -546,7 +690,10 @@ class ModernTypingHelper:
         i = 0
         while i < len(self.text_to_type) and self.is_typing:
             # Handle pause
+            pause_start = None
             while self.is_paused and self.is_typing:
+                if pause_start is None:
+                    pause_start = time.time()
                 time.sleep(0.1)
             
             # Handle resume countdown
@@ -627,10 +774,19 @@ class ModernTypingHelper:
             time.sleep(actual_delay)
             
             i += 1
+            
+            # Update progress (every 10 characters to avoid too many updates)
+            if i % 10 == 0 or i == total_chars:
+                self.current_position = i
+                elapsed = time.time() - self.start_time
+                self.root.after(0, lambda p=i, t=total_chars, e=elapsed: self.update_progress(p, t, e))
         
         # Finish
         if self.is_typing:
             self.is_typing = False
+            # Final progress update
+            elapsed = time.time() - self.start_time
+            self.root.after(0, lambda: self.update_progress(total_chars, total_chars, elapsed))
             self.root.after(0, lambda: self.status_label.config(text="✓ Typing completed!", fg="#28a745"))
             self.root.after(0, self.reset_ui)
 
